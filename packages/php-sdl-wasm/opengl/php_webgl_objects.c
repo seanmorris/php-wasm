@@ -8,6 +8,7 @@ extern Uint64 php_sdl_context_generation(void);
 #ifdef __EMSCRIPTEN__
 extern void php_webgl_track_epoch(int type, GLuint object);
 extern void php_webgl_prepare_delete(int type, GLsizei count, GLuint *ids);
+extern int php_webgl_live(int type, GLuint object);
 #endif
 
 static HashTable objects[PHP_WEBGL_OBJECT_TYPES];
@@ -87,9 +88,24 @@ void php_webgl_objects_shutdown(void)
 	for (int type = 0; type < PHP_WEBGL_OBJECT_TYPES; type++) { zend_hash_destroy(&objects[type]); }
 }
 
+/* Whether a PHP-made name is live in the current context. glIsShader and glIsProgram are synchronous
+ * queries in browsers, about 80 microseconds each in Chrome, and glUseProgram checks its program on every
+ * call; this answers from the names PHP created and the browser generation that made them instead. */
+static zend_bool live_object(php_webgl_object_type type, zend_long object)
+{
+	if (object <= 0 || (uint64_t)object > UINT_MAX) { return 0; }
+	void *owner = zend_hash_index_find_ptr(&objects[type], (zend_ulong)object);
+	if (!owner || owner != SDL_GL_GetCurrentContext()) { return 0; }
+#ifdef __EMSCRIPTEN__
+	return php_webgl_live(type, (GLuint)object) != 0;
+#else
+	return 1;
+#endif
+}
+
 zend_bool php_webgl_shader(zend_long object)
 {
-	if (object <= 0 || (uint64_t)object > UINT_MAX || !glIsShader(object)) {
+	if (!live_object(PHP_WEBGL_SHADER, object)) {
 		zend_value_error("shader must name a live shader in the current context"); return 0;
 	}
 	return 1;
@@ -97,7 +113,7 @@ zend_bool php_webgl_shader(zend_long object)
 
 zend_bool php_webgl_program(zend_long object)
 {
-	if (object <= 0 || (uint64_t)object > UINT_MAX || !glIsProgram(object)) {
+	if (!live_object(PHP_WEBGL_PROGRAM, object)) {
 		zend_value_error("program must name a live program in the current context"); return 0;
 	}
 	return 1;

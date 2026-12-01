@@ -325,3 +325,37 @@ test('request refresh releases GL resources left in PHP globals and supports ano
 		}
 	}
 });
+
+test('program and shader checks answer without synchronous GPU queries', async ({page}) => {
+	// glIsProgram and glIsShader wait on the GPU; glUseProgram used to call one on every switch.
+	await page.addInitScript(() => {
+		window.syncQueries = {isProgram: 0, isShader: 0};
+		for(const name of ['isProgram', 'isShader'])
+		{
+			const original = WebGL2RenderingContext.prototype[name];
+			WebGL2RenderingContext.prototype[name] = function(...args) {
+				window.syncQueries[name]++;
+				return Reflect.apply(original, this, args);
+			};
+		}
+	});
+	await start(page);
+	const result = await run(page, String.raw`${setup}
+	$context = new SDL_GLContext($window);
+	$program = glCreateProgram();
+	foreach([[GL_VERTEX_SHADER,"#version 300 es\nvoid main(){gl_Position=vec4(0.);}"],
+		[GL_FRAGMENT_SHADER,"#version 300 es\nprecision mediump float;out vec4 c;void main(){c=vec4(1.);}"]] as [$type,$source]) {
+		$shader = glCreateShader($type); glShaderSource($shader,1,$source); glCompileShader($shader);
+		$compiled[] = glGetShaderiv($shader,GL_COMPILE_STATUS); glAttachShader($program,$shader);
+	}
+	glLinkProgram($program);
+	for($i=0;$i<100;$i++) { glUseProgram($program); glUseProgram(0); }
+	$linked = glGetProgramiv($program,GL_LINK_STATUS); $error = glGetError();
+	glDeleteProgram($program);
+	$rejected = false;
+	try { glUseProgram($program); } catch(ValueError) { $rejected = true; }
+	echo json_encode(compact('compiled','linked','error','rejected'));
+	`);
+	expect(result).toEqual({compiled: [1, 1], linked: 1, error: 0, rejected: true});
+	expect(await page.evaluate(() => window.syncQueries)).toEqual({isProgram: 0, isShader: 0});
+});

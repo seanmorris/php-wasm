@@ -225,6 +225,26 @@ addToLibrary({
 		}
 	}
 
+	, php_webgl_live__deps: ['$php_webgl_lifetimes']
+	, php_webgl_live__sig: 'iii'
+
+	/**
+	 * Whether a PHP-owned SDK name still names a WebGL object from its context's current generation. A name made
+	 * before the context was lost and restored is dead, as glIsProgram would report, without a GPU round trip.
+	 * @param {number} type Native object kind.
+	 * @param {number} id SDK object name.
+	 * @returns {number} 1 when live, 0 otherwise.
+	 */
+	, php_webgl_live: function(type, id) {
+		const object = GL[php_webgl_lifetimes.tables[type]]?.[id];
+		if(!object)
+		{
+			return 0;
+		}
+		const record = php_webgl_lifetimes.objects?.get(object);
+		return record && record.epoch !== record.context.epoch ? 0 : 1;
+	}
+
 	, php_webgl_prepare_delete__deps: ['$php_webgl_lifetimes']
 	, php_webgl_prepare_delete__sig: 'viii'
 

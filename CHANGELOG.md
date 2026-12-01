@@ -19,6 +19,8 @@ Changes
 
 * Added SDL joystick and game-controller rumble APIs, including trigger motors where the browser supports them. The patched SDL port selects the advertised browser effect, preserves both motor pairs, refreshes active effects, and stops them on expiration and cleanup. PHP bindings validate motor strengths and uint32 durations, including decimal-string durations on wasm32. Coverage uses simulated gamepads; physical controller support still depends on the browser and device.
 
+* Fixed `glUseProgram` costing about 70 microseconds per call in `php-sdl-wasm`. The binding checked every program, and every shader passed to the shader functions, with `glIsProgram` or `glIsShader`, which in browsers are synchronous queries that wait on the GPU process. A game that switched shaders a few times a frame lost a large share of its frame budget to the checks. The bindings now check the names PHP created in the current context, and the browser context generation that made them, so a name from before a lost context is still rejected. In Chrome, `glUseProgram` now costs about 1.3 microseconds.
+
 * Added versioned dynamic loaders for PDO-PGlite and optional custom Vrzno/Waitline builds. Standard profiles retain static Vrzno and Waitline; dynamic PDO-PGlite loads explicitly with the existing static bridge. Shared PDO-PGlite falls back to static bindings because its JavaScript provider has no native support library. PHP 8.0 and Cloudflare keep PDO-PGlite disabled. Loader objects now work in the runtime TypeScript declarations, and demos load the driver where needed.
 
 * Fixed static Vrzno mode validation for the Cloudflare PDO-CFD1 build. The dedicated Cloudflare profile keeps its existing restricted extension set and memory limits.
