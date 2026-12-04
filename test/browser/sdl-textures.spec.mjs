@@ -310,6 +310,12 @@ test('textures and samplers can be recreated after real browser context loss and
 	});
 	const after = await run(page, String.raw`
 	$old=[glIsTexture($id),glIsSampler($samplers[0]),glIsFramebuffer($oldFb[0]),glIsRenderbuffer($oldRb[0])];
+	// A program and shader made before the loss name nothing in the restored context.
+	$stale=[];
+	foreach([fn()=>glUseProgram($oldProgram),fn()=>glGetProgramiv($oldProgram,GL_LINK_STATUS),
+		fn()=>glGetShaderiv($oldShader,GL_COMPILE_STATUS)] as $call) {
+		try { $call(); $stale[]=false; } catch(ValueError) { $stale[]=true; }
+	}
 	glDeleteSamplers(1,$samplers); glDeleteTextures(1,[$id]);
 	glDeleteFramebuffers(1,$oldFb); glDeleteRenderbuffers(1,$oldRb);
 	glDeleteVertexArrays(1,$oldVao); glDeleteBuffers(1,$oldBuffer);
@@ -339,9 +345,9 @@ test('textures and samplers can be recreated after real browser context loss and
 	glCompressedTexImage2D(GL_TEXTURE_2D,0,GL_COMPRESSED_RGBA_S3TC_DXT1_EXT,4,4,0,8,pack('vvV',0xf800,0,0));
 	$decoded=$draw('sampler2D',GL_TEXTURE_2D,$compressed);
 	$error=glGetError(); ${cleanup}
-	echo json_encode(compact('old','color','statuses','resolved','layer','decoded','error'));
+	echo json_encode(compact('old','stale','color','statuses','resolved','layer','decoded','error'));
 	`);
-	expect(after).toEqual({old: [false,false,false,false], color: '00ff00ff', statuses: [36053,36053], resolved: '0000ffff', layer: '0000ffff', decoded: 'ff0000ff', error: 0});
+	expect(after).toEqual({old: [false,false,false,false], stale: [true,true,true], color: '00ff00ff', statuses: [36053,36053], resolved: '0000ffff', layer: '0000ffff', decoded: 'ff0000ff', error: 0});
 });
 
 test('immutable 2D and cube storage preserve mip levels and sampled faces', async ({page}) => {
