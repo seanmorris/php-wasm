@@ -353,7 +353,7 @@ static zend_bool texture_parameter(GLenum name, zend_bool sampler)
 
 static zend_bool sampler_handle(zend_long value)
 {
-	if (value <= 0 || (uint64_t)value > UINT_MAX || !glIsSampler(value)) {
+	if (!php_webgl_live_name(PHP_WEBGL_SAMPLER, value)) {
 		zend_value_error("sampler must name a live sampler in the current context"); return 0;
 	}
 	return 1;

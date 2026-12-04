@@ -103,6 +103,11 @@ static zend_bool live_object(php_webgl_object_type type, zend_long object)
 #endif
 }
 
+zend_bool php_webgl_live_name(php_webgl_object_type type, zend_long object)
+{
+	return live_object(type, object);
+}
+
 zend_bool php_webgl_shader(zend_long object)
 {
 	if (!live_object(PHP_WEBGL_SHADER, object)) {

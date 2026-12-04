@@ -100,7 +100,7 @@ PHP_FUNCTION(glBindBufferBase)
 {
 	zend_long target, index, buffer; PARSE3("lll", &target, &index, &buffer);
 	if (!binding_index(target, index) || !nonnegative(buffer, "buffer")) { RETURN_THROWS(); }
-	if (buffer && !glIsBuffer(buffer)) { zend_value_error("buffer is not live"); RETURN_THROWS(); }
+	if (buffer && !php_webgl_live_name(PHP_WEBGL_BUFFER, buffer)) { zend_value_error("buffer is not live"); RETURN_THROWS(); }
 	glBindBufferBase(target, index, buffer);
 }
 
@@ -115,7 +115,7 @@ PHP_FUNCTION(glBindBufferRange)
 		if (size == 0 || alignment <= 0 || offset % alignment || (target == GL_TRANSFORM_FEEDBACK_BUFFER && size % 4)) {
 			zend_value_error("indexed buffer range must have positive size and proper alignment"); RETURN_THROWS();
 		}
-		if (!glIsBuffer(buffer)) { zend_value_error("buffer is not live"); RETURN_THROWS(); }
+		if (!php_webgl_live_name(PHP_WEBGL_BUFFER, buffer)) { zend_value_error("buffer is not live"); RETURN_THROWS(); }
 		glGetIntegerv(buffer_binding(target), &previous);
 		glBindBuffer(target, buffer);
 		zend_bool valid = buffer_range(target, offset, size);
@@ -167,11 +167,9 @@ static zend_bool symbol_valid(zend_string *name)
 	return 1;
 }
 
-static zend_bool program_valid(GLuint program)
-{
-	if (!glIsProgram(program)) { zend_value_error("program is not live"); return 0; }
-	return 1;
-}
+/* Uniform-block and reflection bindings check their program the way glUseProgram does: from the names PHP
+ * created in this context, without glIsProgram, which waits on the GPU in browsers. */
+static zend_bool program_valid(zend_long program) { return php_webgl_program(program); }
 
 PHP_FUNCTION(glGetUniformBlockIndex)
 {
@@ -181,7 +179,7 @@ PHP_FUNCTION(glGetUniformBlockIndex)
 	RETURN_LONG(index == GL_INVALID_INDEX ? -1 : (zend_long)index);
 }
 
-static zend_bool block_valid(GLuint program, zend_long block);
+static zend_bool block_valid(zend_long program, zend_long block);
 
 PHP_FUNCTION(glUniformBlockBinding)
 {
@@ -270,7 +268,7 @@ PHP_FUNCTION(glGetActiveUniformsiv)
 	efree(result); efree(indices);
 }
 
-static zend_bool block_valid(GLuint program, zend_long block)
+static zend_bool block_valid(zend_long program, zend_long block)
 {
 	if (!program_valid(program)) { return 0; }
 	GLint count = 0; glGetProgramiv(program, GL_ACTIVE_UNIFORM_BLOCKS, &count);
