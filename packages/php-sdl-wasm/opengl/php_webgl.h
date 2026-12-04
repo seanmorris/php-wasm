@@ -67,6 +67,8 @@ void php_webgl_object_forget(php_webgl_object_type type, GLuint object);
 void php_webgl_delete_object(php_webgl_object_type type, GLuint object);
 void php_webgl_generate(INTERNAL_FUNCTION_PARAMETERS, php_webgl_object_type type);
 void php_webgl_delete(INTERNAL_FUNCTION_PARAMETERS, php_webgl_object_type type);
+/* Whether a name PHP created is live in the current context, answered without a synchronous GPU query. */
+zend_bool php_webgl_live_name(php_webgl_object_type type, zend_long object);
 zend_bool php_webgl_shader(zend_long object);
 zend_bool php_webgl_program(zend_long object);
 

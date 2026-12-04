@@ -326,11 +326,11 @@ test('request refresh releases GL resources left in PHP globals and supports ano
 	}
 });
 
-test('program and shader checks answer without synchronous GPU queries', async ({page}) => {
-	// glIsProgram and glIsShader wait on the GPU; glUseProgram used to call one on every switch.
+test('object checks answer without synchronous GPU queries', async ({page}) => {
+	// glIsProgram, glIsShader, glIsBuffer and glIsSampler wait on the GPU; bindings used to call them on every use.
 	await page.addInitScript(() => {
-		window.syncQueries = {isProgram: 0, isShader: 0};
-		for(const name of ['isProgram', 'isShader'])
+		window.syncQueries = {isProgram: 0, isShader: 0, isBuffer: 0, isSampler: 0};
+		for(const name of ['isProgram', 'isShader', 'isBuffer', 'isSampler'])
 		{
 			const original = WebGL2RenderingContext.prototype[name];
 			WebGL2RenderingContext.prototype[name] = function(...args) {
@@ -350,12 +350,40 @@ test('program and shader checks answer without synchronous GPU queries', async (
 	}
 	glLinkProgram($program);
 	for($i=0;$i<100;$i++) { glUseProgram($program); glUseProgram(0); }
+	// Uniform-block and reflection bindings validate their program separately from glUseProgram.
+	$block = glGetUniformBlockIndex($program,'missing'); $indices = glGetUniformIndices($program,['missing']);
 	$linked = glGetProgramiv($program,GL_LINK_STATUS); $error = glGetError();
 	glDeleteProgram($program);
 	$rejected = false;
 	try { glUseProgram($program); } catch(ValueError) { $rejected = true; }
-	echo json_encode(compact('compiled','linked','error','rejected'));
+	$reflectionRejected = false;
+	try { glGetUniformBlockIndex($program,'missing'); } catch(ValueError) { $reflectionRejected = true; }
+	// Uniform buffers and samplers are bound every frame in a typical renderer.
+	glGenBuffers(1,$buffers); glBindBuffer(GL_UNIFORM_BUFFER,$buffers[0]);
+	glBufferData(GL_UNIFORM_BUFFER,256,null,GL_DYNAMIC_DRAW); glBindBuffer(GL_UNIFORM_BUFFER,0);
+	glGenSamplers(1,$samplers);
+	for($i=0;$i<100;$i++) {
+		glBindBufferBase(GL_UNIFORM_BUFFER,0,$buffers[0]); glBindBufferRange(GL_UNIFORM_BUFFER,1,$buffers[0],0,256);
+		glBindSampler(0,$samplers[0]); glGetSamplerParameteriv($samplers[0],GL_TEXTURE_MIN_FILTER);
+	}
+	glBindBufferBase(GL_UNIFORM_BUFFER,0,0); glBindBufferBase(GL_UNIFORM_BUFFER,1,0); glBindSampler(0,0);
+	glDeleteBuffers(1,$buffers); glDeleteSamplers(1,$samplers);
+	$bufferRejected = $samplerRejected = false;
+	try { glBindBufferBase(GL_UNIFORM_BUFFER,0,$buffers[0]); } catch(ValueError) { $bufferRejected = true; }
+	try { glBindSampler(0,$samplers[0]); } catch(ValueError) { $samplerRejected = true; }
+	$error = $error ?: glGetError();
+	echo json_encode(compact('compiled','block','indices','linked','error','rejected','reflectionRejected','bufferRejected','samplerRejected'));
 	`);
-	expect(result).toEqual({compiled: [1, 1], linked: 1, error: 0, rejected: true});
-	expect(await page.evaluate(() => window.syncQueries)).toEqual({isProgram: 0, isShader: 0});
+	expect(result).toEqual({
+		compiled: [1, 1]
+		, block: -1
+		, indices: [-1]
+		, linked: 1
+		, error: 0
+		, rejected: true
+		, reflectionRejected: true
+		, bufferRejected: true
+		, samplerRejected: true
+	});
+	expect(await page.evaluate(() => window.syncQueries)).toEqual({isProgram: 0, isShader: 0, isBuffer: 0, isSampler: 0});
 });
